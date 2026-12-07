@@ -508,7 +508,7 @@ subroutine orac_preproc(mytask, ntasks, lower_bound, upper_bound, driver_path_fi
    preproc_opts%use_seviri_ann_mlay      = .false.
    preproc_opts%mcd43_max_qaflag         = 5
    preproc_opts%do_dust_correction       = .true.
-   preproc_opts%use_ecmwf_preproc_grid   = .false.
+   preproc_opts%use_ecmwf_preproc_grid   = .true.
 
    ! When true, the offset between the nadir and oblique views is read from
    ! the track_offset global attribute. Otherwise, the two longitude fields are
@@ -1021,9 +1021,11 @@ subroutine orac_preproc(mytask, ntasks, lower_bound, upper_bound, driver_path_fi
          if (preproc_opts%do_cloud_type) then
            call cloud_type(channel_info, granule%sensor, surface, imager_flags, &
                 imager_angles, imager_geolocation, imager_measurements, &
-                imager_pavolonis, ecmwf, granule%platform, granule%doy, preproc_opts%do_ironly, &
-                do_spectral_response_correction, preproc_opts%use_seviri_ann_cma_cph, &
-                preproc_opts%use_seviri_ann_ctp_fg, preproc_opts%use_seviri_ann_mlay, &
+                imager_pavolonis, ecmwf, granule%platform, granule%doy, &
+                preproc_opts%do_ironly, do_spectral_response_correction, &
+                preproc_opts%use_seviri_ann_cma_cph, &
+                preproc_opts%use_seviri_ann_ctp_fg, &
+                preproc_opts%use_seviri_ann_mlay, &
                 preproc_opts%do_nasa, verbose)
          end if
       end if

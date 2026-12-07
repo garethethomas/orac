@@ -414,10 +414,12 @@ subroutine orac_postproc(mytask, ntasks, lower_bound, upper_bound, &
        write(*,*) 'use_ml = ', use_ml
        write(*,*) 'use_bayesian_selection = ', use_bayesian_selection
        write(*,*) 'use_pavalonis_phase = ', use_pavalonis_phase
+       write(*,*) 'pavalonis_dust = ', trim(pavalonis_dust)
        write(*,*) 'cloud_cci = ', cloud_cci
        write(*,*) 'bayesian_weights = ', bayesian_weights(1:n_in_files)
     end if
 
+  
     ! Find which non-Bayesian selection to use
     if (.not. use_bayesian_selection) then
        call get_use_ann_phase(in_files_primary, n_in_files, use_ann_phase, &
@@ -498,7 +500,6 @@ subroutine orac_postproc(mytask, ntasks, lower_bound, upper_bound, &
        call alloc_output_data_secondary(indexing%common_indices_t, &
             output_secondary)
     end if
-
     do i_chunk=1, n_chunks ! Chunking
        if (use_chunks .and. verbose) &
             write(*,*) 'Processing chunk: ', i_chunk, 'between', &
@@ -570,8 +571,12 @@ subroutine orac_postproc(mytask, ntasks, lower_bound, upper_bound, &
                       ! prevent floating point underflow
                       a_prob = (exp(-input_primary(k)%costjm(i,j) / 2.) + 1e-20) &
                            * bayesian_weights(k)
-                      if (index(in_files_primary(k), pavalonis_dust) > 1) &
-                           a_prob = (a_prob + 1.0) / 2.0
+                      ! If we're using a dust flag, we add it in here by taking averaging the weighted Bayesian probability
+                      ! with the mask (with it's probability set to 1).
+                      if ((index(in_files_primary(k), trim(pavalonis_dust)) > 0) .and. &
+                          ((input_primary(0)%cldtype(i,j,1) > 10) .or. (input_primary(0)%cldtype(i,j,2) > 10))) then
+                         a_prob = (a_prob + 1.0) / 2.0
+                      end if
                       sum_prob = sum_prob + a_prob
                       if (a_prob > a_max_prob) then
                          a_min_cost   = a_cost

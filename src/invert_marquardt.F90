@@ -198,6 +198,7 @@ subroutine Invert_Marquardt(Ctrl, SPixel, SAD_Chan, SAD_LUT, RTM_Pc, Diag, stat)
    use SAD_Chan_m
    use SAD_LUT_m
    use SPixel_m
+   use su_constraints_m
 
    implicit none
 
@@ -279,7 +280,9 @@ subroutine Invert_Marquardt(Ctrl, SPixel, SAD_Chan, SAD_LUT, RTM_Pc, Diag, stat)
    real    :: temp(SPixel%Ind%NSolar,SPixel%Ind%NSolar)
    real    :: temp_thermal(SPixel%Ind%NThermal,SPixel%Ind%NThermal)
    real    :: BextRat(1), d_BextRat(1)
+   real    :: d_Rs(SPixel%Ind%NSolar,5)
    type(GZero_t) :: GZero
+   type(su_sc_t) :: su_sc
 
    ! Initialise
    stat      = 0
@@ -316,7 +319,12 @@ subroutine Invert_Marquardt(Ctrl, SPixel, SAD_Chan, SAD_LUT, RTM_Pc, Diag, stat)
 
    ! Evaluate forward model for the first guess and initialise the various
    ! arrays. X should be unscaled when passed into FM.
-   call FM(Ctrl, SPixel, SAD_Chan, SAD_LUT, RTM_Pc, SPixel%X0, Y, dY_dX, stat)
+   if (Ctrl%Approach == AppAerSw) then
+      call FM(Ctrl, SPixel, SAD_Chan, SAD_LUT, RTM_Pc, SPixel%X0, Y, dY_dX, &
+           stat, d_Rs=d_Rs)
+   else
+      call FM(Ctrl, SPixel, SAD_Chan, SAD_LUT, RTM_Pc, SPixel%X0, Y, dY_dX, stat)
+   end if
    if (stat /= 0) then
       stat = InvMarquardtFMX0Err
       go to 99 ! Terminate processing this pixel
@@ -352,6 +360,12 @@ subroutine Invert_Marquardt(Ctrl, SPixel, SAD_Chan, SAD_LUT, RTM_Pc, Diag, stat)
    ! Calculate cost at X0.
    Ja = dot_product(Xdiff, matmul(SxInv, Xdiff))
    Jm = dot_product(Ydiff, matmul(SyInv, Ydiff))
+   ! Apply extra constraints to the cost function, if required
+   if (Ctrl%invpar%su_constraint .ne. 0) then
+      call su_constraints(Ctrl, SPixel, su_sc, d_Rs)
+      Jm = Jm + su_sc%deltaJ
+   end if
+   
    J0 = Jm + Ja
 
    ! ************* END EVALUATING FORWARD MODEL *************
@@ -375,6 +389,12 @@ subroutine Invert_Marquardt(Ctrl, SPixel, SAD_Chan, SAD_LUT, RTM_Pc, Diag, stat)
    KxT_SyI = matmul(transpose(Kx), SyInv)
    dJ_dX   = matmul(KxT_SyI, Ydiff) + matmul(SXInv, Xdiff)
    d2J_dX2 = matmul(KxT_SyI, Kx) + SxInv
+   ! If we're applying additional constraints to the Swansea-style retrieval,
+   ! adjust the derivatives and Hessian here.
+   if (Ctrl%invpar%su_constraint .ne. 0) then
+      dJ_dX   = dJ_dX + su_sc%dJ_dX(1:SPixel%Nx,1)
+      d2J_dX2 = d2J_dX2 + matmul(su_sc%dJ_dX(1:SPixel%Nx,:), transpose(su_sc%dJ_dX(1:SPixel%Nx,:)))
+   end if
 
    ! Set Marquardt parameter (initial weighting favours steepest descent) with
    ! average of leading diagonal of Hessian d2J_dX2.
@@ -388,7 +408,10 @@ subroutine Invert_Marquardt(Ctrl, SPixel, SAD_Chan, SAD_LUT, RTM_Pc, Diag, stat)
       !    J2_plusA * delta_X = -dJ_dX,
       ! which we can solve for delta_X using Solve_Cholesky.
       call add_unit(SPixel%Nx, d2J_dX2, alpha, J2plus_A)
+      !write(*,*) '**', dJ_dX
       call Solve_Cholesky(J2plus_A, dJ_dX, delta_X, SPixel%Nx, stat)
+      !write(*,*) '  ', dJ_dX
+      !stop
       if (stat /= 0) then
 #ifdef DEBUG
          write(*, *) 'ERROR: Invert_Marquardt(): Error in Solve_Cholesky'
@@ -411,7 +434,7 @@ subroutine Invert_Marquardt(Ctrl, SPixel, SAD_Chan, SAD_LUT, RTM_Pc, Diag, stat)
       if (limit_hit /= 0) Diag%LimitHit = limit_hit
 
       ! ************ START EVALUATE FORWARD MODEL ************
-      call FM(Ctrl, SPixel, SAD_Chan, SAD_LUT, RTM_Pc, Xplus_dX, Y, dY_dX, stat)
+      call FM(Ctrl, SPixel, SAD_Chan, SAD_LUT, RTM_Pc, Xplus_dX, Y, dY_dX, stat, d_Rs=d_Rs)
       if (stat /= 0) then
          stat = InvMarquardtFMErr
          go to 99 ! Terminate processing this pixel
@@ -437,6 +460,12 @@ subroutine Invert_Marquardt(Ctrl, SPixel, SAD_Chan, SAD_LUT, RTM_Pc, Diag, stat)
 
       Ja = dot_product(Xdiff, matmul(SxInv, Xdiff))
       Jm = dot_product(Ydiff, matmul(SyInv, Ydiff))
+      ! Apply extra constraints to the cost function, if required
+      if (Ctrl%invpar%su_constraint .ne. 0) then
+         call su_constraints(Ctrl, SPixel, su_sc, d_Rs)
+         !write(*,*) Jm, su_sc%deltaJ
+         Jm = Jm + su_sc%deltaJ
+      end if
       J  = Jm + Ja
       delta_J = J-J0
       ! ************* END EVALUATE FORWARD MODEL *************
@@ -470,6 +499,12 @@ subroutine Invert_Marquardt(Ctrl, SPixel, SAD_Chan, SAD_LUT, RTM_Pc, Diag, stat)
          KxT_SyI = matmul(transpose(Kx), SyInv)
          d2J_dX2 = matmul(KxT_SyI, Kx) + SxInv
 
+         ! If we're applying additional constraints to the Swansea-style retrieval,
+         ! adjust the derivatives and Hessian here.
+         if (Ctrl%invpar%su_constraint .ne. 0) then
+            d2J_dX2 = d2J_dX2 + matmul(su_sc%dJ_dX(1:SPixel%Nx,:), transpose(su_sc%dJ_dX(1:SPixel%Nx,:)))
+         end if
+
          ! Check for convergence.
          if (abs(delta_J) <= Ccj_Ny) then
             if (Ctrl%Invpar%ConvTest) then
@@ -488,6 +523,9 @@ subroutine Invert_Marquardt(Ctrl, SPixel, SAD_Chan, SAD_LUT, RTM_Pc, Diag, stat)
 
          J0 = J
          dJ_dX = matmul(KxT_SyI, Ydiff) + matmul(SXInv, Xdiff)
+         if (Ctrl%invpar%su_constraint .ne. 0) then
+            dJ_dX   = dJ_dX + su_sc%dJ_dX(1:SPixel%Nx,1)
+         end if
       else
          ! No improvement in cost. Reject solution
 
@@ -497,12 +535,14 @@ subroutine Invert_Marquardt(Ctrl, SPixel, SAD_Chan, SAD_LUT, RTM_Pc, Diag, stat)
       end if
 
       if (iter == Ctrl%Invpar%MaxIter .or. Diag%Converged) exit
-
+      
       iter = iter + 1
    end do
 
    ! ************* END MAIN ITERATION LOOP *************
-
+   !write(*,*) 'Ctrl%invpar%su_constraint: ',Ctrl%invpar%su_constraint
+   !write(*,*) 'JM: ', su_sc%deltaJ, Jm - su_sc%deltaJ
+   !stop
 
    ! ************* START ERROR ANALYSIS *************
 

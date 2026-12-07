@@ -494,8 +494,10 @@ subroutine Read_Driver(Ctrl, global_atts, source_atts)
    Ctrl%Run_ID = 'none'
 
    !----------------------- Ctrl%RS -----------------------
-   Ctrl%RS%RsSelm         = switch_app(a, Default=SelmAux)
-   Ctrl%RS%SRsSelm        = switch_app(a, Default=SelmMeas, Aer=SelmCtrl)
+   Ctrl%RS%RsSelm         = switch_app(a, Default=SelmAux) ! Orig
+   !Ctrl%RS%RsSelm         = switch_app(a, Default=SelmAux, AerSw=SelmCtrl)
+   Ctrl%RS%SRsSelm        = switch_app(a, Default=SelmMeas, Aer=SelmCtrl) ! Orig
+   !Ctrl%RS%SRsSelm        = switch_app(a, Default=SelmMeas, AerOx=SelmCtrl)
    Ctrl%RS%use_full_brdf  = switch_cls(c, Default=.true.,   AerSw=.false.)
    Ctrl%RS%read_full_brdf = switch_cls(c, Default=.true.,   AerSw=.false.)
    Ctrl%RS%Cb             = switch_app(a, Default=0.2,      AerOx=0.4, &
@@ -508,10 +510,15 @@ subroutine Read_Driver(Ctrl, global_atts, source_atts)
    Ctrl%RS%allow_a_default_surface = .true.
 
    wvl_threshold = 0.05
-   if (Ctrl%Ind%NSolar > 0) allocate(Ctrl%RS%B(Ctrl%Ind%NSolar, MaxSurf))
+   if (Ctrl%Ind%NSolar > 0) then
+      allocate(Ctrl%RS%B(Ctrl%Ind%NSolar, MaxSurf))
+      allocate(Ctrl%Rs%Wvl(Ctrl%Ind%NSolar))
+   end if
    do i = 1, Ctrl%Ind%NSolar
       ii = Ctrl%Ind%ICh(Ctrl%Ind%YSolar(i))
 
+      Ctrl%Rs%Wvl(i) = channel_wvl(ii) ! Populate the channel wavelengths
+      
       if (abs(channel_wvl(ii) - 0.55) < wvl_threshold) then      ! AATSR Ch1
          Ctrl%RS%B(i,ISea)  = switch_app(a, Default=0.05, Aer=0.01)
          Ctrl%RS%B(i,ILand) = switch_app(a, Default=0.15, Aer=0.20)
@@ -541,13 +548,16 @@ subroutine Read_Driver(Ctrl, global_atts, source_atts)
    Ctrl%EqMPN%Coreg  = switch_app(a, Default=.true., Aer=.false.)
 
    !----------------------- Ctrl%Invpar -------------------
-   Ctrl%Invpar%ConvTest           = switch_app(a, Default=.false., Aer=.false.)
+   !Ctrl%Invpar%ConvTest           = switch_app(a, Default=.false., Aer=.false.) !Orig
+   Ctrl%Invpar%ConvTest           = switch_app(a, Default=.false., Aer=.true.)
    Ctrl%Invpar%MqStart            = switch_app(a, Default=0.001)
    Ctrl%Invpar%MqStep             = switch_app(a, Default=10.0)
    Ctrl%Invpar%MaxIter            = switch_app(a, Default=40,      Aer=25)
-   Ctrl%Invpar%Ccj                = switch_app(a, Default=0.05)!,    AerSw=0.001)
+   Ctrl%Invpar%Ccj                = switch_app(a, Default=0.05,    AerSw=0.02)
    Ctrl%Invpar%Pc_dmz             = switch_app(a, Default=50.0)
-   Ctrl%Invpar%always_take_GN     = switch_app(a, Default=.false., AerOx=.true.)
+   !Ctrl%Invpar%always_take_GN     = switch_app(a, Default=.false., AerOx=.true.) !Orig
+   Ctrl%Invpar%always_take_GN     = switch_app(a, Default=.false., AerOx=.true., &
+        AerSw=.true.)
    Ctrl%Invpar%dont_iter_convtest = switch_app(a, Default=.false., Aer=.true.)
    Ctrl%Invpar%disable_Ss         = switch_app(a, Default=.false., Aer=.true.)
 
@@ -609,13 +619,17 @@ subroutine Read_Driver(Ctrl, global_atts, source_atts)
    else
       Ctrl%Invpar%XULim(ITs)          = switch_app(a, Default=400.0)
    end if
-   Ctrl%Invpar%XULim(IRs(:,IRho_0V))  = switch_app(a, Default=1.0)
+   Ctrl%Invpar%XULim(IRs(:,IRho_0V))  = switch_app(a, Default=1.0, AerSW=5.0)
    Ctrl%Invpar%XULim(IRs(:,IRho_0D))  = switch_app(a, Default=1.0)
    Ctrl%Invpar%XULim(IRs(:,IRho_DV))  = switch_app(a, Default=1.0)
    Ctrl%Invpar%XULim(IRs(:,IRho_DD))  = switch_app(a, Default=1.0)
    Ctrl%Invpar%XULim(ISP)             = switch_app(a, Default=100.0)
    Ctrl%Invpar%XULim(ISG)             = switch_app(a, Default=1.0)
 
+   !!! Temporarily hardwire setting of su_constraint
+   Ctrl%Invpar%su_constraint = 0 !128
+
+   
    !----------------------- Ctrl%QC -----------------------
    Ctrl%QC%MaxJ         = switch_app(a, Default=100.0, Aer=3.0)
    Ctrl%QC%MaxDoFN      = switch_app(a, Default=1.0)
@@ -642,7 +656,7 @@ subroutine Read_Driver(Ctrl, global_atts, source_atts)
    Ctrl%LUTIntSelm       = switch_app(a, Default=LUTIntMethBicubic)
    Ctrl%RTMIntSelm       = switch_app(a, Default=RTMIntMethLinear, Aer=RTMIntMethLinear)
    Ctrl%RTMIntSelmSW     = switch_app(a, Default=Ctrl%RTMIntSelm, Aer=RTMIntMethNone)
-   Ctrl%CloudType        = switch_app(a, Default=1,                Aer=2)
+   Ctrl%CloudType        = switch_app(a, Default=1, Aer=2)
    Ctrl%Max_SDAD         = 10.0
    Ctrl%sabotage_inputs  = .false.
    Ctrl%surfaces_to_skip = 0_byte
@@ -874,7 +888,8 @@ subroutine Read_Driver(Ctrl, global_atts, source_atts)
       Ctrl%r_e_chans = (/ 3, 4 /)
       allocate(Ctrl%ir_chans(2))
       Ctrl%ir_chans  = (/ 4, 5 /)
-   else if (Ctrl%InstName(1:16) == 'SLSTR-Sentinel-3') then
+   else if (Ctrl%InstName(1:16) == 'SLSTR-Sentinel-3' .or. &
+        Ctrl%InstName(1:15) == 'SLSTR-Sentinel3') then
       Ctrl%Ind%Y_Id_legacy(I_legacy_0_6x) = 2
       Ctrl%Ind%Y_Id_legacy(I_legacy_0_8x) = 3
       Ctrl%Ind%Y_Id_legacy(I_legacy_1_6x) = 5
@@ -915,12 +930,13 @@ subroutine Read_Driver(Ctrl, global_atts, source_atts)
    Ctrl%AP(IPc2,:)           = switch_cls(c2,Default=SelmCtrl)
    Ctrl%AP(IFr2,:)           = switch_cls(c2,Default=SelmCtrl)
    Ctrl%AP(ITs,:)            = switch_app(a, Default=SelmAux)
-   Ctrl%AP(IRs(:,IRho_0V),:) = switch_app(a, Default=SelmAux, AerSw=SelmCtrl) ! Orig
-   !Ctrl%AP(IRs(:,IRho_0V),:) = switch_app(a, Default=SelmAux)
+   !Ctrl%AP(IRs(:,IRho_0V),:) = switch_app(a, Default=SelmAux, AerSw=SelmCtrl) ! Orig
+   Ctrl%AP(IRs(:,IRho_0V),:) = switch_app(a, Default=SelmAux)
    Ctrl%AP(IRs(:,IRho_0D),:) = switch_app(a, Default=SelmAux)
    Ctrl%AP(IRs(:,IRho_DV),:) = switch_app(a, Default=SelmAux)
    Ctrl%AP(IRs(:,IRho_DD),:) = switch_app(a, Default=SelmAux)
-   Ctrl%AP(ISP,:)            = switch_app(a, Default=SelmCtrl) ! Orig
+   !Ctrl%AP(ISP,:)            = switch_app(a, Default=SelmCtrl) ! Orig
+   Ctrl%AP(ISP,:)            = switch_app(a, Default=SelmCtrl, AerSw=SelmAux)
    Ctrl%AP(ISG,:)            = switch_app(a, Default=SelmCtrl)
 
    ! NOTES:
@@ -937,12 +953,13 @@ subroutine Read_Driver(Ctrl, global_atts, source_atts)
    Ctrl%FG(IPc2,:)           = switch_cls(c2,Default=SelmCtrl)
    Ctrl%FG(IFr2,:)           = switch_cls(c2,Default=SelmCtrl)
    Ctrl%FG(ITs,:)            = switch_app(a, Default=SelmAux)
-   Ctrl%FG(IRs(:,IRho_0V),:) = switch_app(a, Default=SelmAux, AerSw=SelmCtrl) ! Orig
-   !Ctrl%FG(IRs(:,IRho_0V),:) = switch_app(a, Default=SelmAux)
+   !Ctrl%FG(IRs(:,IRho_0V),:) = switch_app(a, Default=SelmAux, AerSw=SelmCtrl) ! Orig
+   Ctrl%FG(IRs(:,IRho_0V),:) = switch_app(a, Default=SelmAux)
    Ctrl%FG(IRs(:,IRho_0D),:) = switch_app(a, Default=SelmAux)
    Ctrl%FG(IRs(:,IRho_DV),:) = switch_app(a, Default=SelmAux)
    Ctrl%FG(IRs(:,IRho_DD),:) = switch_app(a, Default=SelmAux)
-   Ctrl%FG(ISP,:)            = switch_app(a, Default=SelmCtrl) ! Orig
+   !Ctrl%FG(ISP,:)            = switch_app(a, Default=SelmCtrl) ! Orig
+   Ctrl%FG(ISP,:) = switch_app(a, Default=SelmCtrl, AerSw=SelmAux)
    Ctrl%FG(ISG,:)            = switch_app(a, Default=SelmCtrl)
    ! 3) Not sure why Fr is now SelmCtrl.
 
@@ -1030,17 +1047,15 @@ subroutine Read_Driver(Ctrl, global_atts, source_atts)
       Ctrl%Sx(ITs)         = switch_app(a, Default=1.0e+08)
    end if
 
-   !Ctrl%Sx(IRs(:,IRho_0V)) = switch_app(a, Default=1.0e+08, AerSw=1.0) ! Orig
+   Ctrl%Sx(IRs(:,IRho_0V)) = switch_app(a, Default=1.0e+08, AerSw=1.0) ! Orig
    !Ctrl%Sx(IRs(:,IRho_0V)) = switch_app(a, Default=1.0e+08, AerSw=10.0)
    Ctrl%Sx(IRs(:,IRho_0V)) = switch_app(a, Default=1.0e+08)
    Ctrl%Sx(IRs(:,IRho_0D)) = switch_app(a, Default=1.0e+08)
    Ctrl%Sx(IRs(:,IRho_DV)) = switch_app(a, Default=1.0e+08)
-   Ctrl%Sx(IRs(:,IRho_DD)) = switch_app(a, Default=1.0e+08, AerOx=0.05, AerO1=0.01)
+   Ctrl%Sx(IRs(:,IRho_DD)) = switch_app(a, Default=1.0e+08, AerOx=0.05, AerO1=0.01) !Orig
+   !Ctrl%Sx(IRs(:,IRho_DD)) = switch_app(a, Default=1.0e+08, AerOx=0.05, AerO1=0.01, AerSW=0.1)
    Ctrl%Sx(ISP(1))         = switch_app(a, Default=1.0e+08, AerSw=0.01) ! Orig
-   !Ctrl%Sx(ISP(2:))        = switch_app(a, Default=1.0e+08, AerSw=0.5)  ! Orig
-   !Ctrl%Sx(ISP(1))         = switch_app(a, Default=1.0e+08, AerSw=1.0)
-   !Ctrl%Sx(ISP(2:))        = switch_app(a, Default=1.0e+08, AerSw=1.0)
-   Ctrl%Sx(ISP(2:))        = switch_app(a, Default=1.0e+08)
+   Ctrl%Sx(ISP(2:))        = switch_app(a, Default=1.0e+08, AerSw=0.5)  ! Orig
    Ctrl%Sx(ISG)            = switch_app(a, Default=0.1)
    ! NOTE: The nadir P value doesn't really need to be retrieved.
 
@@ -1291,7 +1306,10 @@ subroutine Read_Driver(Ctrl, global_atts, source_atts)
    ! ---------------------------------------------------------------------------
 
    if (Ctrl%RS%use_full_brdf) Ctrl%RS%read_full_brdf = .true.
-   if (.not. Ctrl%RS%use_full_brdf .and. Ctrl%Approach == AppCld1L) Ctrl%RS%read_full_brdf = .false.
+   if (any(Ctrl%AP(ISS,:) .eq. SelmAux) .or. any(Ctrl%AP(ISP,:) .eq. SelmAux)) &
+        Ctrl%RS%read_full_brdf = .true.
+   if (.not. Ctrl%RS%use_full_brdf .and. Ctrl%Approach == AppCld1L) &
+        Ctrl%RS%read_full_brdf = .false.
 
    if (Ctrl%RS%use_full_brdf .and. Ctrl%i_equation_form == 0) then
       write(*,*) 'ERROR: Read_Driver(): Ctrl%RS%use_full_brdf = true cannot ' // &
@@ -1345,7 +1363,7 @@ subroutine Read_Driver(Ctrl, global_atts, source_atts)
         len(trim(Ctrl%LUTClass)) == 3) then
       Ctrl%get_T_dv_from_T_0d = .true.
    else
-      Ctrl%get_T_dv_from_T_0d = .false.
+      Ctrl%get_T_dv_from_T_0d = .true.
    end if
 
    ! Identify which surface fields are in use
@@ -1594,7 +1612,6 @@ subroutine Read_Driver(Ctrl, global_atts, source_atts)
    deallocate(channel_lw_flag)
    deallocate(channel_wvl)
    deallocate(channel_view)
-
 
    !----------------------------------------------------------------------------
    ! Dump Ctrl as a driver file.

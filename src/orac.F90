@@ -331,8 +331,6 @@ subroutine orac(mytask,ntasks,lower_bound,upper_bound,drifile)
 
    call Read_SAD(Ctrl, SAD_Chan, SAD_LUT)
 
-   write(*,*) 'About to read RTM data'
-   write(*,*) Ctrl%RTMIntSelm, RTMIntMethNone
    ! Make read in rttov data in one go, no more segment reads
    if (Ctrl%RTMIntSelm /= RTMIntMethNone) then
       call read_input_dimensions_rtm(Ctrl%FID%PRTM, Ctrl%FID%LWRTM, &
@@ -366,6 +364,9 @@ subroutine orac(mytask,ntasks,lower_bound,upper_bound,drifile)
    Ctrl%Ind%Ydim = Ctrl%Ind%Y1 - Ctrl%Ind%Y0 + 1
 
    if (Ctrl%verbose) then
+
+      write(*,*) 'Ctrl%get_T_dv_from_T_0d: ', Ctrl%get_T_dv_from_T_0d
+      
       write(*,*) 'Start line: ', Ctrl%Ind%Y0
       write(*,*) 'Stop line: ', Ctrl%Ind%Y1
       write(*,*) 'Total number of lines: ', Ctrl%Ind%Ydim
@@ -510,12 +511,14 @@ subroutine orac(mytask,ntasks,lower_bound,upper_bound,drifile)
 
          ! Set up the super-pixel data values.
          call Get_SPixel(Ctrl, SAD_Chan, SAD_LUT, MSI_Data, RTM, SPixel, status)
+
          ! Nothing wrong so do the inversion.
          if (status == 0) &
             call Invert_Marquardt(Ctrl, SPixel, SAD_Chan, SAD_LUT, RTM_Pc, &
                                   Diag, status)
-         
+
          if (status == 0) then
+            ! Set the diagnostic/QC variables contained in the Diag structure
             call Set_Diag(Ctrl, SPixel, MSI_Data, Diag)
 
             ! Calculate the Cloud water path CWP
@@ -565,6 +568,7 @@ subroutine orac(mytask,ntasks,lower_bound,upper_bound,drifile)
 
          call prepare_output_secondary(Ctrl, i, j, MSI_Data, SPixel, Diag, &
                                        output_data_2)
+         
 
       end do ! End of super-pixel X loop
 

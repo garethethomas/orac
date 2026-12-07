@@ -101,7 +101,6 @@ subroutine Dealloc_SPixel(Ctrl, SPixel)
          deallocate(SPixel%Surface%Sw_p_var)
       end if
    else
-      deallocate(SPixel%Surface%Rs)
       deallocate(SPixel%Surface%SRs)
       if (Ctrl%RS%use_full_brdf) then
          deallocate(SPixel%Surface%Rs2)
@@ -109,6 +108,7 @@ subroutine Dealloc_SPixel(Ctrl, SPixel)
       end if
       deallocate(SPixel%Surface%Ratios)
    end if
+   deallocate(SPixel%Surface%Rs)
    deallocate(SPixel%Surface%XIndex)
    deallocate(SPixel%Surface%Emis)
 

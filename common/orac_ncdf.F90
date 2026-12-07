@@ -229,6 +229,45 @@ function ncdf_dim_length(ncid, name, source_routine) result(len)
 end function ncdf_dim_length
 
 !-------------------------------------------------------------------------------
+! Name: ncdf_check_var
+!
+! Purpose:
+! Checks if a named variable exists in the file identified by ncid. Returns
+! logical true if it does, and false if not.
+!
+! Description and Algorithm details:
+! Straight-forward wrapper to the NF90_INQ_VARID NetCDF function.
+!
+! Arguments:
+! Name           Type    In/Out/Both Description
+! ------------------------------------------------------------------------------
+! ncid           integer In   File ID number returned by nf90_open
+! varname        string  In   Name of the variable to consider
+!
+! History:
+! 2025/05/21, GET: Original version
+!
+! Bugs:
+!-------------------------------------------------------------------------------
+function ncdf_check_var(ncid, varname, source_routine) result(exists)
+  implicit none
+  
+  integer,          intent(in) :: ncid
+  character(len=*), intent(in) :: varname
+  character(len=*), intent(in) :: source_routine
+
+  logical                      :: exists
+  integer                      :: varid
+
+  if (nf90_inq_varid(ncid, varname, varid) .eq. NF90_NOERR) then
+     exists = .true.
+  else
+     exists = .false.
+  end if
+  
+end function ncdf_check_var
+
+!-------------------------------------------------------------------------------
 ! Name: ncdf_get_string_att
 !
 ! Purpose:

@@ -28,6 +28,22 @@
 !                 file the user happened to pass as l1b_file.
 ! 2020/04/14, AP: Add subsetting to the read functions. The entire tx grid is
 !                 read as it's difficult to predict how much will be needed.
+! 2025/05/22, GT: Made changes to allow the U. Reading-produced SLSTR-lite L1
+!                 data to be read:
+!                 * SLSTR-lite does not include the DEM in the geodetic file.
+!                   Added the "allow_missing" optional argument to
+!                   "read_slstr_in_field", which allows the code to skip over
+!                   DEM reading (L1 DEM is set to fill value).
+!                 * Visible radiance data is now on the 1 km i-grid (i.e.
+!                   it's been sub-sampled to the same resolution as the IR
+!                   channels). "get_slstr_imnames" now checks for radiance files
+!                   on the i-grid and sets the file names appropriately if they
+!                   are found.
+!                 * "read_slstr_visdata" now checks if the dimensions of the
+!                   data in a vis-channel are the same as the output dimensions
+!                   (which are set by the IR channels i-grid). If they are, it
+!                   sets a "visIRgrid" flag to true, causing all of the code
+!                   dealing with the hi-res a/b grids to be skipped. 
 !
 ! Bugs:
 ! None known (in ORAC)
@@ -126,10 +142,15 @@ subroutine read_slstr(infile, imager_geolocation, imager_measurements, &
    integer                       :: starty, ny
 
    character(len=path_length)    :: indir
+   character(len=path_length)    :: baseline
+   character(len=path_length)    :: product_name
+   character(len=1)              :: slstr_model
 
+   real(kind=sreal)              :: rbaseline
    real(kind=sreal), allocatable :: txlats(:,:)
    real(kind=sreal), allocatable :: txlons(:,:)
    real(kind=sreal), allocatable :: interp(:,:,:)
+   real(kind=dreal)              :: slstra_t0, slstrb_t0
 
    integer(kind=lint)            :: surface_flag(imager_geolocation%nx,imager_geolocation%ny)
    integer                       :: txnx, txny
@@ -148,6 +169,25 @@ subroutine read_slstr(infile, imager_geolocation, imager_measurements, &
    nx     = imager_geolocation%nx
    starty = imager_geolocation%starty
    ny     = imager_geolocation%ny
+
+   ! Get the processing baseline version number, which determines if
+   ! calibration corrections need to be applied
+   if (verbose) write(*,*) 'Extracting processing baseline for SLSTR file'
+   baseline = '' 
+   call read_slstr_global_attribute_str(infile, 'processing_baseline', baseline,&
+        allow_missing=.true.)
+   ! Convert the version string into a floating point value for comparison,
+   ! checking to see if we have actually got a version string (some SLSTR
+   ! L1-lite files don't provide it)
+   if (len(trim(baseline)) .ge. 14) then
+      read(baseline(9:14),*) rbaseline
+   else
+      rbaseline = 1
+   end if
+   ! Extract the platform/specific SLSTR model being read
+   product_name = ''
+   call read_slstr_global_attribute_str(infile, 'product_name', product_name)
+   slstr_model = product_name(3:3)
 
    ! Sort out the start and end times, place into the time array
    call get_slstr_startend(imager_time, infile, starty, ny)
@@ -168,8 +208,9 @@ subroutine read_slstr(infile, imager_geolocation, imager_measurements, &
    allocate(interp(nx,ny,3))
 
    ! Read primary dem, lat and lon
+   ! Note that we allow for non-existant DEM data - not included in "slstr-lite"
    call read_slstr_int_field(indir, 'geodetic', 'in', 'elevation', startx, starty, &
-        imager_geolocation%dem)
+        imager_geolocation%dem, allow_missing=.true.)
    call read_slstr_field(indir, 'geodetic', 'in', 'latitude', startx, starty, &
         imager_geolocation%latitude)
    call read_slstr_field(indir, 'geodetic', 'in', 'longitude', startx, starty, &
@@ -225,6 +266,10 @@ subroutine read_slstr(infile, imager_geolocation, imager_measurements, &
       imager_flags%lsflag = 1
    end where
 
+   ! Pre-calculate drift correction offset Julian Dates
+   call GREG2JD(int(2016,2), int(2,2), int(28,2), slstra_t0)
+   call GREG2JD(int(2018,2), int(4,2),  int(7,2), slstrb_t0)
+   
    ! This bit reads all the data.
    do i = 1, n_bands
       if (verbose) write(*,*) 'Reading SLSTR data for band', band_ids(i)
@@ -260,9 +305,21 @@ subroutine read_slstr(infile, imager_geolocation, imager_measurements, &
       end if
 
       ! Apply some correction factors
-      if (slstr_correction_factor(band_ids(i)) .gt. 0.0) then
+      if (slstr_correction_factor(band_ids(i)) .gt. 0.0 .and. &
+           rbaseline .lt. 5.0 ) then
+         if (verbose) write(*,*) 'Applying manual SW calibration corrections'
          imager_measurements%data(:,:,i) = imager_measurements%data(:,:,i) * &
               slstr_correction_factor(band_ids(i))
+         if (verbose) write(*,*) 'Applying manual SW drift corrections'
+         if (slstr_model .eq. 'A') then
+            imager_measurements%data(:,:,i) = imager_measurements%data(:,:,i) &
+                 / (1.0 + slstra_drift_correction(band_ids(i)) * &
+                 (imager_time%time(1,1) - slstra_t0))
+         else if (slstr_model .eq. 'B') then
+            imager_measurements%data(:,:,i) = imager_measurements%data(:,:,i) &
+                 / (1.0 + slstrb_drift_correction(band_ids(i)) * &
+                 (imager_time%time(1,1) - slstrb_t0))
+         end if
       end if
 
       ! Other corrections have previously been applied in this code to minimise

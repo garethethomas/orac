@@ -27,8 +27,8 @@ $(OBJS)/inversion.o: $(OBJS)/cholesky.o $(OBJS)/ctrl.o $(OBJS)/diag.o \
         $(OBJS)/fm_routines.o $(OBJS)/gzero.o $(OBJS)/int_lut_routines.o \
         $(OBJS)/int_routines.o $(OBJS)/orac_constants.o $(OBJS)/planck.o \
         $(OBJS)/rtm_pc.o $(OBJS)/sad_chan.o $(OBJS)/sad_lut.o $(OBJS)/spixel.o \
-        calc_corrected_ctx.F90 calc_cwp.F90 check_limits.F90 \
-        invert_marquardt.F90 set_kx.F90 set_sy.F90
+        $(OBJS)/su_constraints.o calc_corrected_ctx.F90 calc_cwp.F90 \
+        check_limits.F90 invert_marquardt.F90 set_kx.F90 set_sy.F90
 $(OBJS)/planck.o: $(OBJS)/orac_constants.o $(OBJS)/sad_chan.o r2t.F90 t2r.F90
 $(OBJS)/prepare_output.o: $(OBJS)/ctrl.o $(OBJS)/data.o $(OBJS)/diag.o \
         $(OBJS)/orac_constants.o $(OBJS)/rtm_pc.o $(OBJS)/spixel.o \
@@ -57,6 +57,8 @@ $(OBJS)/spixel_routines.o: $(OBJS)/ctrl.o $(OBJS)/data.o $(OBJS)/fm_routines.o \
         get_indexing.F90 get_location.F90 get_lsf.F90 get_lwswrtm.F90 \
         get_measurements.F90 get_rtm.F90 get_spixel.F90 get_surface.F90 \
         get_x.F90 int_ctp.F90 set_limits.F90 x_mdad.F90 x_sdad.F90
+$(OBJS)/su_constraints.o: $(OBJS)/ctrl.o $(OBJS)/fm_routines.o \
+        $(OBJS)/orac_constants.o $(OBJS)/spixel.o
 $(OBJS)/orac.o: $(OBJS)/ctrl.o $(OBJS)/data.o $(OBJS)/diag.o $(OBJS)/inversion.o \
         $(OBJS)/orac_constants.o $(OBJS)/prepare_output.o $(OBJS)/read_driver.o \
         $(OBJS)/read_sad.o $(OBJS)/read_utils.o $(OBJS)/rtm.o $(OBJS)/rtm_pc.o \

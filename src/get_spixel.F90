@@ -374,7 +374,8 @@ subroutine Get_SPixel(Ctrl, SAD_Chan, SAD_LUT, MSI_Data, RTM, SPixel, status)
                  MSI_Data%surf_emis(SPixel%Loc%X0, SPixel%Loc%Y0, ii)
          end do
       else
-         SPixel%Surface%Emis(:) = SPixel%RTM%LW%Ems(:)
+         SPixel%Surface%Emis(1:SPixel%Ind%NThermal) = &
+              SPixel%RTM%LW%Ems(1:SPixel%Ind%NThermal)
       end if
    end if
 

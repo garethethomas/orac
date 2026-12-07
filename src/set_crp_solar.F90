@@ -146,16 +146,16 @@ subroutine Set_CRP_Solar(Ctrl, Ind, chan_to_ctrl_index, GZero, SAD_LUT, &
    call Int_LUT_TauSatReOnSol(SAD_LUT%Tb, Ind%NSolar, SAD_LUT%Grid, GZero, &
            Ctrl, CRPOut(:,ITb_u), dCRPOut(:,ITb_u,:), chan_to_ctrl_index, &
            Ind%YSolar, status)
-
+   
    call Int_LUT_TauSolRe(SAD_LUT%Tfbd, Ind%NSolar, &
            SAD_LUT%Grid, GZero, Ctrl, CRPOut(:,ITfbd), dCRPOut(:,ITfbd,:), &
            chan_to_ctrl_index, Ind%YSolar, status)
 
-    if (Ctrl%Approach == AppCld2L) then
-       call Int_LUT_TauSatReOnSol(SAD_LUT%Tfbd, Ind%NSolar, SAD_LUT%Grid, GZero, &
-               Ctrl, CRPOut(:,ITfbd_u), dCRPOut(:,ITfbd_u,:), chan_to_ctrl_index, &
-               Ind%YSolar, status)
-    end if
+   if (Ctrl%Approach == AppCld2L) then
+      call Int_LUT_TauSatReOnSol(SAD_LUT%Tfbd, Ind%NSolar, SAD_LUT%Grid, GZero, &
+           Ctrl, CRPOut(:,ITfbd_u), dCRPOut(:,ITfbd_u,:), chan_to_ctrl_index, &
+           Ind%YSolar, status)
+   end if
 
    ! See detailed description of Ctrl%get_T_dv_from_T_0d in ReadDriver.F90
    if (.not. Ctrl%get_T_dv_from_T_0d) then

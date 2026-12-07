@@ -1126,7 +1126,6 @@ subroutine setup_python(args, channel_ids_user, channel_info, verbose)
 
    integer :: nchans, nchans_total
    integer :: fid
-   integer :: status
 
    character(attribute_length_long) :: start_time, end_time
 
@@ -1342,14 +1341,14 @@ subroutine setup_seviri(args, channel_ids_user, channel_info, verbose)
    else
       ! Check if file is HRIT or NAT.
       index1 = index(args%l1b_file, '.nat')
-
       ! which MSG are we processing?
       !
       ! MSG2-SEVI-MSG15-0100-NA-20100507144241.667000000Z-995378.nat
       ! H-000-MSG1__-MSG1________-_________-EPI______-200603031200-__
       !
       if (index1 .ne. 0) then
-         index2 = index(args%l1b_file, '-')
+         index2 = index(args%l1b_file, "/", back=.true.)
+         index2 = index2 + index(args%l1b_file(index2 + 1:), '-')
          args%platform = 'MSG-' // args%l1b_file(index2-1:index2-1)
       else
          index2 = index(args%l1b_file, '__-')

@@ -40,7 +40,7 @@ module orac_indexing_m
       logical :: do_ann_phase           ! Output neural net cloud mask
       logical :: do_ann_phase_uncertainty ! Output the uncertainty on that
       logical :: do_phase               ! Output particle type
-
+      
       ! Secondary file flags
       logical :: do_covariance          ! Output the final covariance matrix
       logical :: do_meas_error          ! Measurement uncertainties (diagonal)

@@ -130,15 +130,19 @@
 !    gravitational acceleration to the appropriate value of 9.80665.
 ! 2017/07/28, MC: Modified code to accept multi-layer cloud primary output
 !    files. Note, you must specify 'multi_layer=1' to run in multi-layer mode.
-! 2018/01/23, MST: Passing pxYEAR to driver_for_bugsrad to enable time dependent co2 concentration calculation
+! 2018/01/23, MST: Passing pxYEAR to driver_for_bugsrad to enable time dependent
+!    co2 concentration calculation
 ! 2018/04/23, MC: Added aerosol support from pixel scale retrieval from ORAC
 !    combined post primary file. Fixed bug related to multi-layer code not
 !    allowing single-layer aerosol retreival in clear sky pixels. Updated
 !    spectral total solar irradiance input file. Included option to calculate
-!    TSI from earth-sun distance relationship and constant TSI at 1 AU if not provided by LUT.
+!    TSI from earth-sun distance relationship and constant TSI at 1 AU if not
+!    provided by LUT.
 ! 2022/04/28, GT: Added a check for the existence of the "par_weight"
 !    parameter in the TSI dataset, as it is not included/needed in the new NOAA
 !    TSI CDRs.
+! 2025/06/05, GT: Added code to truncate the floating point data written to the
+!    output file, so that they compress much more efficiently.
 !
 ! Bugs:
 ! None known.
@@ -395,6 +399,9 @@ subroutine process_broadband_fluxes(Fprimary, FPRTM, FALB, FTSI, fname,&
    real, allocatable :: cbh(:,:) ! cloud base height
    integer :: cbh_vid
 
+   real, allocatable :: tmpdat(:,:) ! Temp storage for truncated data
+   integer, allocatable :: dtens(:,:)
+   
    ! NetCDF output (lat/lon/time)
    integer :: LAT_vid
    integer :: LON_vid
@@ -556,13 +563,13 @@ subroutine process_broadband_fluxes(Fprimary, FPRTM, FALB, FTSI, fname,&
 #ifndef WRAPPER
    index1 = index(Fprimary,'_', back=.true.)
    ! ORAC filenames without orbit number included
-   cyear = trim(adjustl(Fprimary(index1-12:index1-9)))
-   cmonth = trim(adjustl(Fprimary(index1-8:index1-7)))
-   cday = trim(adjustl(Fprimary(index1-6:index1-4)))
+!   cyear = trim(adjustl(Fprimary(index1-12:index1-9)))
+!   cmonth = trim(adjustl(Fprimary(index1-8:index1-7)))
+!   cday = trim(adjustl(Fprimary(index1-6:index1-4)))
    ! ORAC filenames with orbit number included (e.g. SLSTR)
-!   cyear = trim(adjustl(Fprimary(index1-18:index1-15)))
-!   cmonth = trim(adjustl(Fprimary(index1-14:index1-12)))
-!   cday = trim(adjustl(Fprimary(index1-12:index1-10)))
+   cyear = trim(adjustl(Fprimary(index1-18:index1-15)))
+   cmonth = trim(adjustl(Fprimary(index1-14:index1-12)))
+   cday = trim(adjustl(Fprimary(index1-12:index1-10)))
 #else
    index1 = index(Fprimary,'/', back=.true.)
    cyear = trim(adjustl(Fprimary(index1+1:index1+4)))
@@ -915,7 +922,9 @@ subroutine process_broadband_fluxes(Fprimary, FPRTM, FALB, FTSI, fname,&
    allocate(AOD550(xN,yN))
    allocate(AREF(xN,yN))
    allocate(cbh(xN,yN))
-
+   allocate(tmpdat(xN,yN))
+   allocate(dtens(xN,yN))
+   
    ! Fill OUTPUT with missing
    time_data(:,:) = dreal_fill_value
    lat_data(:,:)  = sreal_fill_value
@@ -1428,8 +1437,6 @@ subroutine process_broadband_fluxes(Fprimary, FPRTM, FALB, FTSI, fname,&
         long_name     = 'Time in Julian days', &
         standard_name = 'Julian Days', &
         fill_value    = dreal_fill_value, &
-        scale_factor  = real(1, dreal), &
-        add_offset    = real(0, dreal), &
         valid_min     = real(MINVAL(time_data), dreal), &
         valid_max     = real(MAXVAL(time_data), dreal), &
         units         = 'days since -4712-01-01 12:00:00', &
@@ -1968,7 +1975,7 @@ subroutine process_broadband_fluxes(Fprimary, FPRTM, FALB, FTSI, fname,&
    end if
 
    ! write the array to the netcdf file
-   call ncdf_write_array(ncid,'time', TIME_vid,&
+   call ncdf_write_array(ncid,'time', TIME_vid, &
         time_data(ixstart:,iystart:), 1, 1, n_x, 1, 1, n_y)
 
    call ncdf_write_array(ncid,'lat', LAT_vid,&
@@ -1980,74 +1987,120 @@ subroutine process_broadband_fluxes(Fprimary, FPRTM, FALB, FTSI, fname,&
    call ncdf_write_array(ncid,'retrflag', retrflag_vid,&
         retrflag(ixstart:,iystart:), 1, 1, n_x, 1, 1, n_y)
 
+   dtens(:,:) = 10**(4 - int(log10(abs(toa_swdn(:,:)))))
+   tmpdat(:,:) = anint(toa_swdn(:,:) * dtens(:,:)) / dtens(:,:)
    call ncdf_write_array(ncid,'toa_swdn', toa_swdn_vid,&
-        toa_swdn(ixstart:,iystart:), 1, 1, n_x, 1, 1, n_y)
+        tmpdat(ixstart:,iystart:), 1, 1, n_x, 1, 1, n_y)
 
+   dtens(:,:) = 10**(4 - int(log10(abs(toa_swup(:,:)))))
+   tmpdat(:,:) = anint(toa_swup(:,:) * dtens(:,:)) / dtens(:,:)
    call ncdf_write_array(ncid,'toa_swup', toa_swup_vid,&
-        toa_swup(ixstart:,iystart:), 1, 1, n_x, 1, 1, n_y)
+        tmpdat(ixstart:,iystart:), 1, 1, n_x, 1, 1, n_y)
 
+   dtens(:,:) = 10**(4 - int(log10(abs(toa_lwup(:,:)))))
+   tmpdat(:,:) = anint(toa_lwup(:,:) * dtens(:,:)) / dtens(:,:)
    call ncdf_write_array(ncid,'toa_lwup', toa_lwup_vid,&
-        toa_lwup(ixstart:,iystart:), 1, 1, n_x, 1, 1, n_y)
+        tmpdat(ixstart:,iystart:), 1, 1, n_x, 1, 1, n_y)
 
+   dtens(:,:) = 10**(4 - int(log10(abs(boa_swdn(:,:)))))
+   tmpdat(:,:) = anint(boa_swdn(:,:) * dtens(:,:)) / dtens(:,:)
    call ncdf_write_array(ncid,'boa_swdn', boa_swdn_vid,&
-        boa_swdn(ixstart:,iystart:), 1, 1, n_x, 1, 1, n_y)
+        tmpdat(ixstart:,iystart:), 1, 1, n_x, 1, 1, n_y)
 
+   dtens(:,:) = 10**(4 - int(log10(abs(boa_swup(:,:)))))
+   tmpdat(:,:) = anint(boa_swup(:,:) * dtens(:,:)) / dtens(:,:)
    call ncdf_write_array(ncid,'boa_swup', boa_swup_vid,&
-        boa_swup(ixstart:,iystart:), 1, 1, n_x, 1, 1, n_y)
+        tmpdat(ixstart:,iystart:), 1, 1, n_x, 1, 1, n_y)
 
+   dtens(:,:) = 10**(4 - int(log10(abs(boa_lwup(:,:)))))
+   tmpdat(:,:) = anint(boa_lwup(:,:) * dtens(:,:)) / dtens(:,:)
    call ncdf_write_array(ncid,'boa_lwup', boa_lwup_vid,&
-        boa_lwup(ixstart:,iystart:), 1, 1, n_x, 1, 1, n_y)
+        tmpdat(ixstart:,iystart:), 1, 1, n_x, 1, 1, n_y)
 
+   dtens(:,:) = 10**(4 - int(log10(abs(boa_lwdn(:,:)))))
+   tmpdat(:,:) = anint(boa_lwdn(:,:) * dtens(:,:)) / dtens(:,:)
    call ncdf_write_array(ncid,'boa_lwdn', boa_lwdn_vid,&
-        boa_lwdn(ixstart:,iystart:), 1, 1, n_x, 1, 1, n_y)
+        tmpdat(ixstart:,iystart:), 1, 1, n_x, 1, 1, n_y)
 
+   dtens(:,:) = 10**(4 - int(log10(abs(toa_swup_clr(:,:)))))
+   tmpdat(:,:) = anint(toa_swup_clr(:,:) * dtens(:,:)) / dtens(:,:)
    call ncdf_write_array(ncid,'toa_swup_clr', toa_swup_clr_vid,&
-        toa_swup_clr(ixstart:,iystart:), 1, 1, n_x, 1, 1, n_y)
+        tmpdat(ixstart:,iystart:), 1, 1, n_x, 1, 1, n_y)
 
+   dtens(:,:) = 10**(4 - int(log10(abs(toa_lwup_clr(:,:)))))
+   tmpdat(:,:) = anint(toa_lwup_clr(:,:) * dtens(:,:)) / dtens(:,:)
    call ncdf_write_array(ncid,'toa_lwup_clr', toa_lwup_clr_vid,&
-        toa_lwup_clr(ixstart:,iystart:), 1, 1, n_x, 1, 1, n_y)
+        tmpdat(ixstart:,iystart:), 1, 1, n_x, 1, 1, n_y)
 
+   dtens(:,:) = 10**(4 - int(log10(abs(boa_swdn_clr(:,:)))))
+   tmpdat(:,:) = anint(boa_swdn_clr(:,:) * dtens(:,:)) / dtens(:,:)
    call ncdf_write_array(ncid,'boa_swdn_clr', boa_swdn_clr_vid,&
-        boa_swdn_clr(ixstart:,iystart:), 1, 1, n_x, 1, 1, n_y)
+        tmpdat(ixstart:,iystart:), 1, 1, n_x, 1, 1, n_y)
 
+   dtens(:,:) = 10**(4 - int(log10(abs(boa_swup_clr(:,:)))))
+   tmpdat(:,:) = anint(boa_swup_clr(:,:) * dtens(:,:)) / dtens(:,:)
    call ncdf_write_array(ncid,'boa_swup_clr', boa_swup_clr_vid,&
-        boa_swup_clr(ixstart:,iystart:), 1, 1, n_x, 1, 1, n_y)
+        tmpdat(ixstart:,iystart:), 1, 1, n_x, 1, 1, n_y)
 
+   dtens(:,:) = 10**(4 - int(log10(abs(boa_lwup_clr(:,:)))))
+   tmpdat(:,:) = anint(boa_lwup_clr(:,:) * dtens(:,:)) / dtens(:,:)
    call ncdf_write_array(ncid,'boa_lwup_clr', boa_lwup_clr_vid,&
-        boa_lwup_clr(ixstart:,iystart:), 1, 1, n_x, 1, 1, n_y)
+        tmpdat(ixstart:,iystart:), 1, 1, n_x, 1, 1, n_y)
 
+   dtens(:,:) = 10**(4 - int(log10(abs(boa_lwdn_clr(:,:)))))
+   tmpdat(:,:) = anint(boa_lwdn_clr(:,:) * dtens(:,:)) / dtens(:,:)
    call ncdf_write_array(ncid,'boa_lwdn_clr', boa_lwdn_clr_vid,&
-        boa_lwdn_clr(ixstart:,iystart:), 1, 1, n_x, 1, 1, n_y)
+        tmpdat(ixstart:,iystart:), 1, 1, n_x, 1, 1, n_y)
 
+   dtens(:,:) = 10**(4 - int(log10(abs(boa_par_dif(:,:)))))
+   tmpdat(:,:) = anint(boa_par_dif(:,:) * dtens(:,:)) / dtens(:,:)
    call ncdf_write_array(ncid,'boa_par_dif', boa_par_dif_vid,&
-        boa_par_dif(ixstart:,iystart:), 1, 1, n_x, 1, 1, n_y)
+        tmpdat(ixstart:,iystart:), 1, 1, n_x, 1, 1, n_y)
 
+   dtens(:,:) = 10**(4 - int(log10(abs(boa_par_tot(:,:)))))
+   tmpdat(:,:) = anint(boa_par_tot(:,:) * dtens(:,:)) / dtens(:,:)
    call ncdf_write_array(ncid,'boa_par_tot', boa_par_tot_vid,&
-        boa_par_tot(ixstart:,iystart:), 1, 1, n_x, 1, 1, n_y)
+        tmpdat(ixstart:,iystart:), 1, 1, n_x, 1, 1, n_y)
 
+   dtens(:,:) = 10**(4 - int(log10(abs(toa_par_tot(:,:)))))
+   tmpdat(:,:) = anint(toa_par_tot(:,:) * dtens(:,:)) / dtens(:,:)
    call ncdf_write_array(ncid,'toa_par_tot', toa_par_tot_vid,&
-        toa_par_tot(ixstart:,iystart:), 1, 1, n_x, 1, 1, n_y)
+        tmpdat(ixstart:,iystart:), 1, 1, n_x, 1, 1, n_y)
 
+   dtens(:,:) = 10**(4 - int(log10(abs(boa_tsfc(:,:)))))
+   tmpdat(:,:) = anint(boa_tsfc(:,:) * dtens(:,:)) / dtens(:,:)
    call ncdf_write_array(ncid,'boa_tsfc', boa_tsfc_vid,&
-        boa_tsfc(ixstart:,iystart:), 1, 1, n_x, 1, 1, n_y)
+        tmpdat(ixstart:,iystart:), 1, 1, n_x, 1, 1, n_y)
 
+   dtens(:,:) = 10**(4 - int(log10(abs(boa_psfc(:,:)))))
+   tmpdat(:,:) = anint(boa_psfc(:,:) * dtens(:,:)) / dtens(:,:)
    call ncdf_write_array(ncid,'boa_psfc', boa_psfc_vid,&
-        boa_psfc(ixstart:,iystart:), 1, 1, n_x, 1, 1, n_y)
+        tmpdat(ixstart:,iystart:), 1, 1, n_x, 1, 1, n_y)
 
+   dtens(:,:) = 10**(4 - int(log10(abs(boa_qsfc(:,:)))))
+   tmpdat(:,:) = anint(boa_qsfc(:,:) * dtens(:,:)) / dtens(:,:)
    call ncdf_write_array(ncid,'boa_qsfc', boa_qsfc_vid,&
-        boa_qsfc(ixstart:,iystart:), 1, 1, n_x, 1, 1, n_y)
+        tmpdat(ixstart:,iystart:), 1, 1, n_x, 1, 1, n_y)
 
+   dtens(:,:) = 10**(4 - int(log10(abs(lts(:,:)))))
+   tmpdat(:,:) = anint(lts(:,:) * dtens(:,:)) / dtens(:,:)
    call ncdf_write_array(ncid,'lts', lts_vid,&
-        lts(ixstart:,iystart:), 1, 1, n_x, 1, 1, n_y)
+        tmpdat(ixstart:,iystart:), 1, 1, n_x, 1, 1, n_y)
 
+   dtens(:,:) = 10**(4 - int(log10(abs(fth(:,:)))))
+   tmpdat(:,:) = anint(fth(:,:) * dtens(:,:)) / dtens(:,:)
    call ncdf_write_array(ncid,'fth', fth_vid,&
-        fth(ixstart:,iystart:), 1, 1, n_x, 1, 1, n_y)
+        tmpdat(ixstart:,iystart:), 1, 1, n_x, 1, 1, n_y)
 
+   dtens(:,:) = 10**(4 - int(log10(abs(colO3(:,:)))))
+   tmpdat(:,:) = anint(colO3(:,:) * dtens(:,:)) / dtens(:,:)
    call ncdf_write_array(ncid,'colO3', colO3_vid,&
-        colO3(ixstart:,iystart:), 1, 1, n_x, 1, 1, n_y)
+        tmpdat(ixstart:,iystart:), 1, 1, n_x, 1, 1, n_y)
 
+   dtens(:,:) = 10**(4 - int(log10(abs(cbh(:,:)))))
+   tmpdat(:,:) = anint(cbh(:,:) * dtens(:,:)) / dtens(:,:)
    call ncdf_write_array(ncid,'cbh', cbh_vid,&
-        cbh(ixstart:,iystart:), 1, 1, n_x, 1, 1, n_y)
+        tmpdat(ixstart:,iystart:), 1, 1, n_x, 1, 1, n_y)
 
    ! Close netcdf file
    call ncdf_close(ncid, 'process_broadband_fluxes()')

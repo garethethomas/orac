@@ -210,19 +210,21 @@ subroutine prepare_output_secondary(Ctrl, i, j, MSI_Data, SPixel, Diag, &
       end do
       
       do k=1,Ctrl%Ind%NViews
-         if (any(SPixel%X .eq. ISP(k))) then
-            call prepare_short_packed_float( &
-                 SPixel%Xb(ISP(k)), output_data%swansea_p_ap(i,j,k), &
-                 output_data%swansea_p_ap_scale, output_data%swansea_p_ap_offset, &
-                 output_data%swansea_p_ap_vmin, output_data%swansea_p_ap_vmax, &
-                 MissingXn, output_data%swansea_p_ap_vmax)
-            
-            call prepare_short_packed_float( &
-                 SPixel%X0(ISP(k)), output_data%swansea_p_fg(i,j,k), &
-                 output_data%swansea_p_fg_scale, output_data%swansea_p_fg_offset, &
-                 output_data%swansea_p_fg_vmin, output_data%swansea_p_fg_vmax, &
-                 MissingXn, output_data%swansea_p_fg_vmax)
-         end if
+         ! Always output all p parameters, even though the first one isn't
+         ! actually retrieved
+         !if (any(SPixel%X .eq. ISP(k))) then
+         call prepare_short_packed_float( &
+              SPixel%Xb(ISP(k)), output_data%swansea_p_ap(i,j,k), &
+              output_data%swansea_p_ap_scale, output_data%swansea_p_ap_offset, &
+              output_data%swansea_p_ap_vmin, output_data%swansea_p_ap_vmax, &
+              MissingXn, output_data%swansea_p_ap_vmax)
+         
+         call prepare_short_packed_float( &
+              SPixel%X0(ISP(k)), output_data%swansea_p_fg(i,j,k), &
+              output_data%swansea_p_fg_scale, output_data%swansea_p_fg_offset, &
+              output_data%swansea_p_fg_vmin, output_data%swansea_p_fg_vmax, &
+              MissingXn, output_data%swansea_p_fg_vmax)
+         !end if
       end do
    end if
    
@@ -463,9 +465,9 @@ subroutine prepare_output_secondary(Ctrl, i, j, MSI_Data, SPixel, Diag, &
          do l = 1, SPixel%Nx
             ll = SPixel%spixel_y_to_ctrl_y_index(l)
             call prepare_float_packed_float( &
-                 real(SPixel%Sn(k,l), kind=sreal), output_data%covariance(i,j,kk,ll), &
-                 1._sreal, 0._sreal, 0._sreal, huge(dummyreal), &
-                 sreal_fill_value, sreal_fill_value)
+                 real(SPixel%Sn(k,l), kind=sreal), &
+                 output_data%covariance(i,j,kk,ll), 1._sreal, 0._sreal, &
+                 0._sreal, huge(dummyreal), sreal_fill_value, sreal_fill_value)
          end do
       end do
    end if

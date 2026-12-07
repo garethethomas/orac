@@ -115,6 +115,29 @@ subroutine Get_X(Ctrl, SPixel, MSI_Data, status)
       call Set_State(SPixel%XI(i), Ctrl, SPixel, MSI_Data, status)
    end do
 
+!!$   write(*,*) 'Get_X: ',SPixel%Nx, SPixel%NxJ, SPixel%NXI
+!!$   do i=1,SPixel%Nx 
+!!$      write(*,fmt="(i10,a)",advance="no") SPixel%X(i), ' '
+!!$   end do
+!!$   do i=1,SPixel%NxI 
+!!$      write(*,fmt="(i10,a)",advance="no") SPixel%XI(i), ' '
+!!$   end do
+!!$   write(*,*)
+!!$   do i=1,SPixel%Nx 
+!!$      write(*,fmt="(E10.3,a)",advance="no") SPixel%X0(SPixel%X(i)), ' '
+!!$   end do
+!!$   do i=1,SPixel%NxI 
+!!$      write(*,fmt="(E10.3,a)",advance="no") SPixel%X0(SPixel%XI(i)), ' '
+!!$   end do
+!!$   write(*,*) ' '
+!!$   do i=1,SPixel%Nx 
+!!$      write(*,fmt="(E10.3,a)",advance="no") SPixel%Sx(SPixel%X(i),SPixel%X(i)), ' '
+!!$   end do
+!!$   do i=1,SPixel%NxI
+!!$      write(*,fmt="(E10.3,a)",advance="no") SPixel%Sx(SPixel%XI(i),SPixel%XI(i)), ' '
+!!$   end do
+!!$   write(*,*) ' '
+
 end subroutine Get_X
 
 
@@ -372,5 +395,6 @@ subroutine Get_State(mode, i, Ctrl, SPixel, MSI_Data, flag, X, status, Err)
 
       status = 0
    end if
+
 
 end subroutine Get_State

@@ -156,7 +156,7 @@ subroutine d_derivative_wrt_crp_parameter(i_param, i_p_crp, T_0d, T_00, &
    real,    intent(in)  :: d_T_0d(:,:)
    real,    intent(in)  :: d_T_00(:,:)
    real,    intent(in)  :: T_all(:)
-   real,    intent(out) :: d_D(:,:)
+    real,    intent(out) :: d_D(:,:)
 
    d_D(:,i_param) = (d_T_0d(:,i_p_crp) * T_00 - d_T_00(:,i_p_crp) * T_0d) / &
                     (T_all * T_all)
@@ -187,7 +187,7 @@ end subroutine rs_derivative_wrt_crp_parameter
 
 
 subroutine derivative_wrt_crp_parameter(i_p_crp, Rs, CRP, d_CRP, f, Tac_0v, &
-   Tbc2, T_all, S_dnom, d_Rs, d_Ref)
+   Tbc2, T_ad, T_au, S_dnom, d_Rs, d_Ref)
 
    implicit none
 
@@ -198,19 +198,28 @@ subroutine derivative_wrt_crp_parameter(i_p_crp, Rs, CRP, d_CRP, f, Tac_0v, &
    real,    intent(in)  :: f
    real,    intent(in)  :: Tac_0v(:)
    real,    intent(in)  :: Tbc2(:)
-   real,    intent(in)  :: T_all(:)
+   real,    intent(in)  :: T_ad(:)
+   real,    intent(in)  :: T_au(:)
    real,    intent(in)  :: S_dnom(:)
    real,    intent(in)  :: d_Rs(:)
    real,    intent(out) :: d_Ref(:)
-
+   
+!   d_Ref = f * Tac_0v * ( &
+!      d_CRP(:,IR_0v,i_p_crp) + &
+!      Tbc2 / S_dnom * Rs * ( &
+!         T_ad * d_CRP(:,IT_dv,i_p_crp) + &
+!         CRP(:,IT_dv) * (d_CRP(:,IT_00,i_p_crp) + d_CRP(:,IT_0d,i_p_crp))) + &
+!      T_ad * CRP(:,IT_dv) * Tbc2 / (S_dnom * S_dnom) * &
+!         (d_Rs(:) + Rs * Rs * Tbc2 * d_CRP(:,IR_dd,i_p_crp)))
    d_Ref = f * Tac_0v * ( &
       d_CRP(:,IR_0v,i_p_crp) + &
       Tbc2 / S_dnom * Rs * ( &
-         T_all * d_CRP(:,IT_dv,i_p_crp) + &
-         CRP(:,IT_dv) * (d_CRP(:,IT_00,i_p_crp) + d_CRP(:,IT_0d,i_p_crp))) + &
-      T_all * CRP(:,IT_dv) * Tbc2 / (S_dnom * S_dnom) * &
-         (d_Rs(:) + Rs * Rs * Tbc2 * d_CRP(:,IR_dd,i_p_crp)))
-
+         T_ad * (d_CRP(:,IT_vv,i_p_crp) + d_CRP(:,IT_dv,i_p_crp)) + &
+         T_au  * (d_CRP(:,IT_00,i_p_crp) + d_CRP(:,IT_0d,i_p_crp)) ) + &
+      T_ad * T_au * Tbc2 / (S_dnom * S_dnom) * ( &
+         Rs * CRP(:,IR_dd) * d_Rs(:) + &
+         Rs * Rs * Tbc2 * d_CRP(:,IR_dd,i_p_crp) ) )
+   
 end subroutine derivative_wrt_crp_parameter
 
 
@@ -532,7 +541,7 @@ end subroutine derivative_wrt_rho_parameters_brdf
 
 subroutine FM_Solar(Ctrl, SAD_LUT, SPixel, i_layer, RTM_Pc, RTM_Pc2, X, GZero, &
    Ref, d_Ref, status, Ref_0d, d_Ref_0d, Ref_dv, d_Ref_dv, Ref_dd, d_Ref_dd, &
-   RsX, RsX_0d, RsX_dv, RsX_dd, d_Ref_dRs2)
+   RsX, RsX_0d, RsX_dv, RsX_dd, d_Ref_dRs2, d_Rs)
 
    use Ctrl_m
    use GZero_m
@@ -568,6 +577,7 @@ subroutine FM_Solar(Ctrl, SAD_LUT, SPixel, i_layer, RTM_Pc, RTM_Pc2, X, GZero, &
    real, optional,  intent(inout) :: RsX_dv(:)
    real, optional,  intent(inout) :: RsX_dd(:)
    real, optional,  intent(inout) :: d_Ref_dRs2(:,:)
+   real, optional,  intent(inout) :: d_Rs(:,:)
 
    ! Referencing of different properties stored in CRP and d_CRP: the last index
    ! of the CRP array refers to the property. Hence ITb is the index of TB, etc.
@@ -599,14 +609,14 @@ subroutine FM_Solar(Ctrl, SAD_LUT, SPixel, i_layer, RTM_Pc, RTM_Pc2, X, GZero, &
    real, dimension(SPixel%Ind%NSolar) :: Tsf_0v_l
 
    ! Lambertian surface model terms
-   real, dimension(SPixel%Ind%NSolar) :: T_all
+   real, dimension(SPixel%Ind%NSolar) :: T_ad, T_au
 
    ! Swansea surface model terms
-   real, dimension(SPixel%Ind%NSolar) :: Ss, Sp, Sd, Sa
+   real, dimension(SPixel%Ind%NSolar) :: Ss, Sp, Sd, Sa, rr
    real                               :: Sg
    real                               :: Rs(SPixel%Ind%NSolar)
    real                               :: Rs2(SPixel%Ind%NSolar,MaxRho_XX)
-   real                               :: d_Rs(SPixel%Ind%NSolar,5)
+   !real                               :: d_Rs(SPixel%Ind%NSolar,5) Now passed as optional argument
 
    ! Auxilary variables
    real, dimension(SPixel%Ind%NSolar) :: a, b, c, c_0d, c_dv, d_dv, e, &
@@ -623,7 +633,7 @@ subroutine FM_Solar(Ctrl, SAD_LUT, SPixel, i_layer, RTM_Pc, RTM_Pc2, X, GZero, &
    CRP    = 0.
    d_CRP  = 0.
    Rs     = 0.
-   d_Rs   = 0.
+   !d_Rs   = 0.
    Rs2    = 0.
 
    ! Choose the appropriate layer specific parameter indices.
@@ -657,8 +667,9 @@ subroutine FM_Solar(Ctrl, SAD_LUT, SPixel, i_layer, RTM_Pc, RTM_Pc2, X, GZero, &
       Rs2(:,IRho_DV) = RsX_dv
       Rs2(:,IRho_DD) = RsX_dd
    else if (Ctrl%Approach == AppAerSw) then
-      T_all = CRP(:,IT_00) + CRP(:,IT_0d) ! Direct + diffuse transmission
-
+      T_ad = CRP(:,IT_00) + CRP(:,IT_0d) ! Direct + diffuse transmission
+      T_au = CRP(:,IT_vv) + CRP(:,IT_dv) ! and upwelling
+      
       ! Copy terms from X into tidier local variables
       Ss = X(SPixel%Surface%XIndex(:,ISwan_S))
       Sp = X(SPixel%Surface%XIndex(:,ISwan_P))
@@ -672,7 +683,37 @@ subroutine FM_Solar(Ctrl, SAD_LUT, SPixel, i_layer, RTM_Pc, RTM_Pc2, X, GZero, &
          Rs2(:,IRho_0D) = (1.0 - Sg) * Ss * Rs2(:,IRho_DD)
       else
          ! D is proportion of the downward transmission which is diffuse
-         Sd = CRP(:,IT_0d) / T_all
+         Sd = CRP(:,IT_0d) / (CRP(:,IT_00) + CRP(:,IT_0d)) !* 0.5
+         !rr(1:SPixel%Ind%NSolar/2) = Sd(1:SPixel%Ind%NSolar/2) / Sd(1)
+         !rr(SPixel%Ind%NSolar/2+1:) = Sd(SPixel%Ind%NSolar/2+1:) / Sd(SPixel%Ind%NSolar/2+1)
+         ! Using an observational record of SW diffuse-fraction as a function
+         ! of AOD, and comparing this to the DISORT calculated diffuse fraction,
+         ! we can apply a correction here
+         !if (Sd(1) == Sd(1)) then
+         !   write(*,*) 'Sd:    ', Sd
+         !   write(*,*) 'T_all: ', T_all
+         !   write(*,*) 'T_up:  ', CRP(:,IT_vv) + CRP(:,IT_dv)
+         !   write(*,*) 'T_0d:  ', CRP(:,IT_0d)
+         !   write(*,*) 'T_00:  ', CRP(:,IT_00)
+         !   write(*,*) 'T_dv:  ', CRP(:,IT_dv)
+         !   write(*,*) 'T_vv:  ', CRP(:,IT_vv)
+         !   write(*,*) 'R_ov:  ', CRP(:,IR_0v)
+         !   write(*,*) 'Rs:    ', Rs
+         !   write(*,*) 'Sol:   ', Spixel%Geom%SolZen
+         !   write(*,*) 'Sat:   ', Spixel%Geom%SatZen
+         !end if
+         !Sd(1) = 0.140 *alog(10.2*(Sd(1)-0.046)) + 0.262
+         !if (Sd(1) .gt. 1.0) Sd(1) = 1.0
+         !Sd(2) = Sd(1) * rr(2)
+         !Sd(3) = Sd(1) * rr(3)
+         !Sd(4) = Sd(1) * rr(4)
+         !Sd(5) = 0.140 *alog(10.2*(Sd(5)-0.046)) + 0.262
+         !Sd(5) = 1.5 * Sd(5)
+         !if (Sd(5) .gt. 1.0) Sd(5) = 1.0
+         !Sd(6) = Sd(5) * rr(6)
+         !Sd(7) = Sd(5) * rr(6)
+         !Sd(8) = Sd(5) * rr(6)
+        
 
          ! Calculate surface reflectance with Swansea surface
          Rs = &
@@ -680,13 +721,19 @@ subroutine FM_Solar(Ctrl, SAD_LUT, SPixel, i_layer, RTM_Pc, RTM_Pc2, X, GZero, &
               (1.0 - Sd) * (Sp * Ss + Sg * (1.0 - Sg) * Ss * Ss / Sa) + &
               Sd * Sg * Ss / Sa
               ! More efficient expression factorised in D
-!             Ss * (Sp + Sd * (Sg - Sp) + Sg * (1.0 - Sg) * Ss / Sa)
-
+              !Ss * (Sp + Sd * (Sg - Sp) + Sg * (1.0 - Sg) * Ss / Sa)
+         !if (Sd(1) == Sd(1)) then
+           !   write(*,*) 'Sd: ', Sd
+         !   write(*,*) 'Rs: ', Rs
+         !end if
+         ! Place this surface reflectance value into the SPixel structure
+         SPixel%Surface%Rs = Rs
+         
          ! Derivatives of Rs wrt state vector terms
          call rs_derivative_wrt_crp_parameter(ITauX, ITauCRP, Sg, Ss, Sp, &
-              CRP, d_CRP, T_all, d_Rs)
+              CRP, d_CRP, T_ad, d_Rs)
          call rs_derivative_wrt_crp_parameter(IReX,  IReCRP,  Sg, Ss, Sp, &
-              CRP, d_CRP, T_all, d_Rs)
+              CRP, d_CRP, T_ad, d_Rs)
          ! Derivative wrt s vector (Using hardcoded second index for d_Rs as we
          ! only need to reference the s vector in this routine)
          d_Rs(:,ISv) = Sp + Sd * (Sg - Sp) + &
@@ -703,7 +750,8 @@ subroutine FM_Solar(Ctrl, SAD_LUT, SPixel, i_layer, RTM_Pc, RTM_Pc2, X, GZero, &
                       SPixel%Surface%Ratios(:,j)
       end do
    else
-      T_all = CRP(:,IT_00) + CRP(:,IT_0d) ! Direct + diffuse transmission
+      T_ad = CRP(:,IT_00) + CRP(:,IT_0d) ! Direct + diffuse transmission
+      T_au = CRP(:,IT_vv) + CRP(:,IT_dv)
 
       ! Copy Lambertian surface reflectances from X to SPixel%Surface
       Rs = X(SPixel%Surface%XIndex(:,IRho_DD)) * &
@@ -815,7 +863,7 @@ if (.not. Ctrl%RS%use_full_brdf) then
 
    a = 1.0 - Rs * CRP(:,IR_dd) * Tbc_dd
 
-   b = T_all * Rs * CRP(:,IT_dv) * Tbc_dd / a
+   b = T_ad * Rs * T_au * Tbc_dd / a
 
    ! Calculate overcast reflectance
    Ref_over = Tac_0v * (CRP(:,IR_0v) + b)
@@ -825,11 +873,11 @@ if (.not. Ctrl%RS%use_full_brdf) then
 
    ! Derivative w.r.t. cloud optical depth, Tau
    call derivative_wrt_crp_parameter(ITauCRP, Rs, CRP, d_CRP, X(IFrX), Tac_0v, &
-        Tbc_dd, T_all, a, d_Rs(:,ITauX), d_Ref(:,ITauX))
+        Tbc_dd, T_ad, T_au, a, d_Rs(:,ITauX), d_Ref(:,ITauX))
 
    ! Derivative w.r.t. effective radius, r_e
    call derivative_wrt_crp_parameter(IReCRP,  Rs, CRP, d_CRP, X(IFrX), Tac_0v, &
-        Tbc_dd, T_all, a, d_Rs(:,IReX),  d_Ref(:,IReX))
+        Tbc_dd, T_ad, T_au, a, d_Rs(:,IReX),  d_Ref(:,IReX))
 
    ! Derivative w.r.t. cloud-top pressure, P_c
    if (Ctrl%RTMIntSelm /= RTMIntMethNone) then
@@ -855,7 +903,7 @@ if (.not. Ctrl%RS%use_full_brdf) then
    do i = 1, SPixel%Ind%NSolar
       ii = SPixel%spixel_y_solar_to_ctrl_y_solar_index(i)
       d_Ref(i,IRs(ii,IRho_DD)) = ( &
-           X(IFrX) * Tac_0v(i) * Tbc_dd(i) / a(i) * (T_all(i) * CRP(i,IT_dv) + &
+           X(IFrX) * Tac_0v(i) * Tbc_dd(i) / a(i) * (T_ad(i) * T_au(i) + &
                                                      b(i) * CRP(i,IR_dd)) + &
            (1.0-X(IFrX)) * SPixel%RTM%dRef_clear_dRs(i))
    end do

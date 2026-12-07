@@ -143,7 +143,6 @@ subroutine Alloc_SPixel(Ctrl, RTM, SPixel)
          allocate(SPixel%Surface%Sw_p_var(Ctrl%Ind%NViews))
       end if
    else
-      allocate(SPixel%Surface%Rs     (Ctrl%Ind%NSolar))
       allocate(SPixel%Surface%SRs    (Ctrl%Ind%NSolar, Ctrl%Ind%NSolar))
       if (Ctrl%RS%use_full_brdf) then
          allocate(SPixel%Surface%Rs2 (Ctrl%Ind%NSolar, MaxRho_XX))
@@ -151,6 +150,7 @@ subroutine Alloc_SPixel(Ctrl, RTM, SPixel)
       end if
       allocate(SPixel%Surface%Ratios (Ctrl%Ind%NSolar, MaxRho_XX))
    end if
+   allocate(SPixel%Surface%Rs        (Ctrl%Ind%NSolar))
    allocate(SPixel%Surface%XIndex    (Ctrl%Ind%NSolar, MaxRho_XX))
    allocate(SPixel%Surface%Emis      (Ctrl%Ind%NThermal))
 

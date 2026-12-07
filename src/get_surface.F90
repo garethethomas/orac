@@ -646,6 +646,8 @@ subroutine Get_Surface_Swansea(Ctrl, SPixel, SAD_LUT, MSI_Data)
             else ! (Ctrl%RS%SRsSelm == SelmAux)
                rs_unc = MSI_Data%rho_dd_unc(SPixel%Loc%X0, SPixel%Loc%Y0, i_csol)
                ! ACP: Perhaps snow/veg/bare terms needed here?
+               ! GT: Adding test reflectance weighted scaling to prior uncertainty
+               !rs_unc = rs_unc / (1.0 + 2.0*Sw_s*Sw_s)
             end if
 
             tmp = rho_dd * (1. - rho_dd) * Ctrl%Sx(ISG)
@@ -695,6 +697,14 @@ subroutine Get_Surface_Swansea(Ctrl, SPixel, SAD_LUT, MSI_Data)
                  SPixel%Surface%Sw_s_var(i_solar)) / (tmp * tmp)
          end if
       end do
+      ! Now we've done all that, constrain the first p value to its a priori,
+      ! as we only need to retrieve nviews-1 p values
+      SPixel%Surface%Sw_p_var(1) = 1e-6
+
+!!$      write(*,*) 'Get_surface'
+!!$      write(*,*) SPixel%Surface%Sw_s_var(1:SPixel%Ind%NSolar)
+!!$      write(*,*) SPixel%Surface%Sw_p_var
+
    end if
 
 end subroutine Get_Surface_Swansea

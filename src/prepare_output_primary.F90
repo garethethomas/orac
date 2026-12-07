@@ -296,25 +296,27 @@ if (Ctrl%Ind%flags%do_swansea) then
    ! swansea_p, swansea_p_uncertainty
    !----------------------------------------------------------------------------
    do k = 1, Ctrl%Ind%NViews
-      if (any(SPixel%X .eq. ISP(k))) then
-         call prepare_short_packed_float( &
-              SPixel%Xn(ISP(k)), output_data%swansea_p(i,j,k), &
-              output_data%swansea_p_scale, &
-              output_data%swansea_p_offset, &
-              output_data%swansea_p_vmin, &
-              output_data%swansea_p_vmax, &
-              MissingXn, output_data%swansea_p_vmax)
+      ! Always output all p parameters, even though the first one isn't
+      ! actually retrieved
+      !if (any(SPixel%X .eq. ISP(k))) then
+      call prepare_short_packed_float( &
+           SPixel%Xn(ISP(k)), output_data%swansea_p(i,j,k), &
+           output_data%swansea_p_scale, &
+           output_data%swansea_p_offset, &
+           output_data%swansea_p_vmin, &
+           output_data%swansea_p_vmax, &
+           MissingXn, output_data%swansea_p_vmax)
 
-         temp_real = sqrt(SPixel%Sn(ISP(k),ISP(k)))
-         call prepare_short_packed_float( &
-              temp_real, output_data%swansea_p_uncertainty(i,j,k), &
-              output_data%swansea_p_uncertainty_scale, &
-              output_data%swansea_p_uncertainty_offset, &
-              output_data%swansea_p_uncertainty_vmin, &
-              output_data%swansea_p_uncertainty_vmax, &
-              MissingSn, output_data%swansea_p_uncertainty_vmax, &
-              control=SPixel%Sn(ISP(k),ISP(k)))
-      end if
+      temp_real = sqrt(SPixel%Sn(ISP(k),ISP(k)))
+      call prepare_short_packed_float( &
+           temp_real, output_data%swansea_p_uncertainty(i,j,k), &
+           output_data%swansea_p_uncertainty_scale, &
+           output_data%swansea_p_uncertainty_offset, &
+           output_data%swansea_p_uncertainty_vmin, &
+           output_data%swansea_p_uncertainty_vmax, &
+           MissingSn, output_data%swansea_p_uncertainty_vmax, &
+           control=SPixel%Sn(ISP(k),ISP(k)))
+      !end if
    end do
 end if
 

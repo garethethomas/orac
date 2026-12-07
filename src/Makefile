@@ -192,7 +192,8 @@ ORAC_OBJ = $(OBJS)/cholesky.o \
            $(OBJS)/sad_lut.o \
            $(OBJS)/sad_util.o \
            $(OBJS)/spixel.o \
-           $(OBJS)/spixel_routines.o
+           $(OBJS)/spixel_routines.o \
+	   $(OBJS)/su_constraints.o
 
 ORAC_OBJ_MAIN = $(OBJS)/orac.o
 

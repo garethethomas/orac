@@ -132,7 +132,8 @@
 ! None known.
 !-------------------------------------------------------------------------------
 
-subroutine FM(Ctrl, SPixel, SAD_Chan, SAD_LUT, RTM_Pc, X, Y, dY_dX, status)
+subroutine FM(Ctrl, SPixel, SAD_Chan, SAD_LUT, RTM_Pc, X, Y, dY_dX, status, &
+     d_Rs)
 
    use Ctrl_m
    use GZero_m
@@ -158,6 +159,7 @@ subroutine FM(Ctrl, SPixel, SAD_Chan, SAD_LUT, RTM_Pc, X, Y, dY_dX, status)
    real,             intent(out)   :: Y(:)
    real,             intent(out)   :: dY_dX(:,:)
    integer,          intent(out)   :: status
+   real,    optional,intent(inout) :: d_Rs(:,:)
 
    ! Declare local variables
 
@@ -284,8 +286,16 @@ subroutine FM(Ctrl, SPixel, SAD_Chan, SAD_LUT, RTM_Pc, X, Y, dY_dX, status)
       if (Ctrl%Approach /= AppCld2L) then
          ! A single call for bidirectional reflectance is required when there
          ! is only one particle layer.
-         call FM_Solar(Ctrl, SAD_LUT(1), SPixel, 0, RTM_Pc(1), RTM_Pc(1), X, &
-              GZero(1), Ref, d_Ref, status)
+         if (Ctrl%Approach == AppAerSw) then
+            ! If using the Swansea aerosol approach, we might need the
+            ! derivatives of the surface reflectance WRT the state parameters
+            call FM_Solar(Ctrl, SAD_LUT(1), SPixel, 0, RTM_Pc(1), RTM_Pc(1), &
+                 X, GZero(1), Ref, d_Ref, status,                            &
+                 d_Rs=d_Rs)
+         else
+            call FM_Solar(Ctrl, SAD_LUT(1), SPixel, 0, RTM_Pc(1), RTM_Pc(1), &
+                 X, GZero(1), Ref, d_Ref, status)
+         end if
       else
          ! When there are two layers the first call is to obtain BRDF
          ! parameters of the lower layer combined with the atmosphere and

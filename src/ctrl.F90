@@ -177,6 +177,8 @@ module Ctrl_m
       logical                :: use_full_brdf
       logical                :: read_full_brdf
       logical                :: allow_a_default_surface
+      real, pointer          :: Wvl(:)             ! Wavelength of each surf
+                                                   ! reflectance
       real, pointer          :: B(:,:)             ! Prescribed surface reflect
                                                    ! (chs, sea/land)
       real, pointer          :: Sb(:,:)            ! % error in B
@@ -221,6 +223,9 @@ module Ctrl_m
                                                    ! count tests towards iter
       logical                :: disable_Ss         ! Don't include inactive state
                                                    ! elements in uncertainty calc
+      integer                :: su_constraint      ! Bitmask for applying
+                                                   ! additional constraints to
+                                                   ! SU-style aerosol retrieval
    end type Invpar_t
 
    ! Quality control parameters (used to set SPixel%QC flag)
@@ -353,6 +358,7 @@ subroutine Nullify_Ctrl(Ctrl)
    nullify(Ctrl%Ind%YMixed)
    nullify(Ctrl%Ind%channel_proc_flag)
 
+   nullify(Ctrl%Rs%Wvl)
    nullify(Ctrl%RS%B)
    nullify(Ctrl%RS%Sb)
 
