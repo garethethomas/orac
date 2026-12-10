@@ -52,7 +52,10 @@
 !                   data in a vis-channel are the same as the output dimensions
 !                   (which are set by the IR channels i-grid). If they are, it
 !                   sets a "visIRgrid" flag to true, causing all of the code
-!                   dealing with the hi-res a/b grids to be skipped. 
+!                   dealing with the hi-res a/b grids to be skipped.
+! 2026/12/10, GT: "read_slstr_visdata" now deals with vis-channel data arrays
+!                 that are +/- 1 pixel off 2*i-grid size. This is a situation
+!                 which seems to happen a lot with baseline 5 SLSTR L1B data.
 ! Bugs:
 ! SLSTR colocation is poor. Aerosol retrieval unusable. Cloud retrieval suspect.
 !-------------------------------------------------------------------------------
@@ -274,7 +277,7 @@ subroutine read_slstr_visdata(indir, inband, outarr, imager_angles, &
    ! Determine the actual size of the data array. In the case of "slstr-lite"
    ! this should be the same as the IR-grid, which is (nx,ny).
    ! If we're dealing with full-res SLSTR data, it should be (nx*2,ny*2), but
-   ! sometimes isn't. It is possible to have one less than nx*2 or ny*2
+   ! sometimes isn't. It is possible to have one less, or one more, than nx*2 or ny*2
    ny1 = ncdf_dim_length(fid, 'rows', 'read_slstr_visdata()')
    nx1 = ncdf_dim_length(fid, 'columns', 'read_slstr_visdata()')
    if ((ny1 .eq. ny) .and. (nx1 .eq. nx)) then
@@ -285,7 +288,7 @@ subroutine read_slstr_visdata(indir, inband, outarr, imager_angles, &
    else
       visIRgrid = .false.
       deltany = (ny + sy - 1)*2 - ny1
-      if (deltany .eq. 0) then
+      if (deltany .le. 0) then
          nyr = ny*2
       else if (deltany .le. 2) then
          nyr = ny*2 - deltany
@@ -293,7 +296,7 @@ subroutine read_slstr_visdata(indir, inband, outarr, imager_angles, &
          stop 'Unexpected along-track missmatch between SLSTR a and i grids'
       end if
       deltanx = (nx + sx - 1)*2 - nx1
-      if (deltanx .eq. 0) then
+      if (deltanx .le. 0) then
          nxr = nx*2
       else if (deltanx .le. 2) then
          nxr = nx*2 - deltanx
